@@ -89,6 +89,44 @@ docker exec fedchenko-assistant-config cat /app/config/app.conf
 проверки bind mount. Учебные учётные данные передаются в контейнеры через
 переменные окружения.
 
+## Docker Compose (ЛР №4)
+
+Стек состоит из FastAPI-приложения `app`, PostgreSQL 15 (`db`) и Redis 7
+(`redis`). Все сервисы подключены к сети `fedchenko-backend`; данные БД
+хранятся в томе `fedchenko-pgdata`. Приложение запускается после успешных
+healthcheck базы и Redis. Погода кэшируется на 120 секунд; `/cache/stats`
+показывает число и названия кэшированных городов.
+
+Из `solutions/assist-py` запустите:
+
+```bash
+cp .env.example .env
+# Заполните APP_SECRET и POSTGRES_PASSWORD в .env.
+docker compose up -d --build
+docker compose ps
+curl http://localhost:8057/health
+curl http://localhost:8057/weather/Moscow
+curl http://localhost:8057/weather/Moscow
+curl http://localhost:8057/cache/stats
+```
+
+Порты хоста: PostgreSQL `5487`, Redis `6427`, приложение `8057`. Файл `.env`
+исключён из Git; `.env.example` содержит только шаблон. Для масштабирования:
+
+```bash
+docker compose down
+docker compose -f docker-compose.scale.yml up -d --build --scale app=3
+docker compose -f docker-compose.scale.yml ps
+docker compose -f docker-compose.scale.yml port --index 1 app 8057
+docker compose -f docker-compose.scale.yml port --index 2 app 8057
+docker compose -f docker-compose.scale.yml port --index 3 app 8057
+docker compose -f docker-compose.scale.yml down
+docker compose up -d
+```
+
+В конфигурации масштабирования Docker назначает каждому экземпляру отдельный
+порт хоста. Все экземпляры используют один Redis-кэш.
+
 Сохраните скриншоты терминала в `solutions/reports/lab-3/` под именами
 `step-01-curl.png`, `step-02-persistence.png`, `step-03-config.png`,
 `step-04-ping-outside.png`, `step-04-ping-inside.png` и

@@ -1,12 +1,17 @@
 from contextlib import asynccontextmanager
 import os
+import json
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import httpx
 import psycopg
+import redis.asyncio as redis
 
 DATABASE_URL = os.getenv("DATABASE_URL")
+REDIS_URL = os.getenv("REDIS_URL")
+CACHE_TTL = int(os.getenv("CACHE_TTL", "120"))
+redis_client = redis.from_url(REDIS_URL, decode_responses=True) if REDIS_URL else None
 
 
 def connect_db():
@@ -26,6 +31,8 @@ async def lifespan(app: FastAPI):
                 )
             """)
     yield
+    if redis_client:
+        await redis_client.aclose()
 
 
 app = FastAPI(title="Personal Assistant", lifespan=lifespan)
@@ -47,7 +54,7 @@ async def root():
         "message": f"👋 Привет, {OWNER}!",
         "service": "personal-assistant",
         "version": "1.0",
-        "endpoints": ["/me", "/notes", "/weather/{city}", "/secret/{key}"],
+        "endpoints": ["/me", "/notes", "/weather/{city}", "/cache/stats", "/secret/{key}"],
     }
 
 
@@ -100,6 +107,16 @@ WEATHER_CODES: dict[int, str] = {
 
 @app.get("/weather/{city}")
 async def weather(city: str):
+    cache_key = f"weather:{OWNER}:{city.lower()}"
+    if redis_client:
+        try:
+            cached = await redis_client.get(cache_key)
+            if cached:
+                result = json.loads(cached)
+                result["source"] = "cache"
+                return result
+        except redis.RedisError as error:
+            raise HTTPException(status_code=503, detail="Cache unavailable") from error
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             geo_resp = await client.get(
@@ -129,7 +146,7 @@ async def weather(city: str):
 
             code = weather_data.get("weather_code", -1)
 
-            return {
+            result = {
                 "city": city_name,
                 "country": country,
                 "coordinates": {"lat": lat, "lon": lon},
@@ -137,9 +154,34 @@ async def weather(city: str):
                 "humidity_pct": weather_data["relative_humidity_2m"],
                 "wind_km_h": weather_data["wind_speed_10m"],
                 "condition": WEATHER_CODES.get(code, f"Code {code}"),
+                "source": "api",
             }
+            if redis_client:
+                try:
+                    await redis_client.setex(cache_key, CACHE_TTL, json.dumps(result))
+                except redis.RedisError as error:
+                    raise HTTPException(status_code=503, detail="Cache unavailable") from error
+            return result
+    except HTTPException:
+        raise
     except Exception as e:
         return {"error": f"Failed to get weather: {type(e).__name__}: {e}"}
+
+
+@app.get("/cache/stats")
+async def cache_stats():
+    if redis_client is None:
+        raise HTTPException(status_code=503, detail="Cache is not configured")
+    try:
+        keys = [key async for key in redis_client.scan_iter(match=f"weather:{OWNER}:*")]
+    except redis.RedisError as error:
+        raise HTTPException(status_code=503, detail="Cache unavailable") from error
+    return {
+        "owner": OWNER,
+        "ttl_seconds": CACHE_TTL,
+        "cached_count": len(keys),
+        "cached_cities": sorted(key.rsplit(":", 1)[-1] for key in keys),
+    }
 
 
 @app.post("/notes")

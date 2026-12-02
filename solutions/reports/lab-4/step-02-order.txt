@@ -1,0 +1,29 @@
+$ docker compose logs --tail=12 db
+fedchenko-postgres  | 
+fedchenko-postgres  | PostgreSQL Database directory appears to contain a database; Skipping initialization
+fedchenko-postgres  | 
+fedchenko-postgres  | 2026-12-02 10:02:01.271 UTC [1] LOG:  starting PostgreSQL 15.17 (Debian 15.17-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+fedchenko-postgres  | 2026-12-02 10:02:01.271 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+fedchenko-postgres  | 2026-12-02 10:02:01.272 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+fedchenko-postgres  | 2026-12-02 10:02:01.275 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+fedchenko-postgres  | 2026-12-02 10:02:01.279 UTC [28] LOG:  database system was shut down at 2026-12-02 10:02:00 UTC
+fedchenko-postgres  | 2026-12-02 10:02:01.285 UTC [1] LOG:  database system is ready to accept connections
+
+$ docker compose logs --tail=12 redis
+fedchenko-redis  | 1:C 02 Dec 2026 10:02:01.197 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+fedchenko-redis  | 1:C 02 Dec 2026 10:02:01.197 * Redis version=7.4.12, bits=64, commit=00000000, modified=0, pid=1, just started
+fedchenko-redis  | 1:C 02 Dec 2026 10:02:01.197 # Warning: no config file specified, using the default config. In order to specify a config file use redis-server /path/to/redis.conf
+fedchenko-redis  | 1:M 02 Dec 2026 10:02:01.197 * monotonic clock: POSIX clock_gettime
+fedchenko-redis  | 1:M 02 Dec 2026 10:02:01.198 * Running mode=standalone, port=6379.
+fedchenko-redis  | 1:M 02 Dec 2026 10:02:01.198 * Server initialized
+fedchenko-redis  | 1:M 02 Dec 2026 10:02:01.198 * Ready to accept connections tcp
+
+$ docker compose logs --tail=8 app
+fedchenko-assistant  | INFO:     127.0.0.1:60850 - "GET /health HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     127.0.0.1:49868 - "GET /health HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     127.0.0.1:49878 - "GET /health HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     127.0.0.1:49000 - "GET /health HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     127.0.0.1:49006 - "GET /health HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     127.0.0.1:46214 - "GET /health HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     192.168.65.1:56342 - "GET / HTTP/1.1" 200 OK
+fedchenko-assistant  | INFO:     192.168.65.1:24150 - "GET /health HTTP/1.1" 200 OK

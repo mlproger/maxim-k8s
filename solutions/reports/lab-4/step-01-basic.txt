@@ -1,0 +1,11 @@
+$ docker compose ps
+NAME                  IMAGE            COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+fedchenko-assistant   assist-py-app    "/bin/sh -c 'uvicorn…"   app       43 seconds ago   Up 36 seconds (healthy)   0.0.0.0:8057->8057/tcp, [::]:8057->8057/tcp
+fedchenko-postgres    postgres:15      "docker-entrypoint.s…"   db        43 seconds ago   Up 42 seconds (healthy)   0.0.0.0:5487->5432/tcp, [::]:5487->5432/tcp
+fedchenko-redis       redis:7-alpine   "docker-entrypoint.s…"   redis     43 seconds ago   Up 42 seconds (healthy)   0.0.0.0:6427->6379/tcp, [::]:6427->6379/tcp
+
+$ curl -sS http://localhost:8057/
+{"message":"👋 Привет, fedchenko!","service":"personal-assistant","version":"1.0","endpoints":["/me","/notes","/weather/{city}","/cache/stats","/secret/{key}"]}
+
+$ curl -sS http://localhost:8057/health
+{"status":"healthy","owner":"fedchenko","database":"connected"}

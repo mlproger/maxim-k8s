@@ -1,0 +1,28 @@
+$ docker compose -f docker-compose.scale.yml ps
+NAME                 IMAGE            COMMAND                  SERVICE   CREATED         STATUS                                     PORTS
+assist-py-app-1      assist-py-app    "/bin/sh -c 'uvicorn…"   app       7 seconds ago   Up Less than a second (health: starting)   0.0.0.0:55476->8057/tcp, [::]:55476->8057/tcp
+assist-py-app-2      assist-py-app    "/bin/sh -c 'uvicorn…"   app       7 seconds ago   Up Less than a second (health: starting)   0.0.0.0:55477->8057/tcp, [::]:55477->8057/tcp
+assist-py-app-3      assist-py-app    "/bin/sh -c 'uvicorn…"   app       7 seconds ago   Up Less than a second (health: starting)   0.0.0.0:55475->8057/tcp, [::]:55475->8057/tcp
+fedchenko-postgres   postgres:15      "docker-entrypoint.s…"   db        7 seconds ago   Up 6 seconds (healthy)                     5432/tcp
+fedchenko-redis      redis:7-alpine   "docker-entrypoint.s…"   redis     7 seconds ago   Up 6 seconds (healthy)                     6379/tcp
+
+$ curl -sS http://localhost:55476/health
+{"status":"healthy","owner":"fedchenko","database":"connected"}
+
+$ curl -sS http://localhost:55477/health
+{"status":"healthy","owner":"fedchenko","database":"connected"}
+
+$ curl -sS http://localhost:55475/health
+{"status":"healthy","owner":"fedchenko","database":"connected"}
+
+$ curl -sS http://localhost:55476/weather/London
+{"city":"Лондон","country":"Британия","coordinates":{"lat":51.50853,"lon":-0.12574},"temperature_c":12.9,"humidity_pct":88,"wind_km_h":17.6,"condition":"☁️ Пасмурно","source":"api"}
+
+$ curl -sS http://localhost:55477/weather/London
+{"city":"Лондон","country":"Британия","coordinates":{"lat":51.50853,"lon":-0.12574},"temperature_c":12.9,"humidity_pct":88,"wind_km_h":17.6,"condition":"☁️ Пасмурно","source":"cache"}
+
+$ curl -sS http://localhost:55475/weather/London
+{"city":"Лондон","country":"Британия","coordinates":{"lat":51.50853,"lon":-0.12574},"temperature_c":12.9,"humidity_pct":88,"wind_km_h":17.6,"condition":"☁️ Пасмурно","source":"cache"}
+
+$ curl -sS http://localhost:55475/cache/stats
+{"owner":"fedchenko","ttl_seconds":120,"cached_count":1,"cached_cities":["london"]}

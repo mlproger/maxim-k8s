@@ -1,0 +1,115 @@
+\chapter{Цель работы}
+
+Организовать совместный запуск персонального ассистента, PostgreSQL и Redis
+с помощью Docker Compose; реализовать кэширование погоды и проверить
+масштабирование приложения до трёх экземпляров.
+
+\section{Персональные параметры}
+
+\begin{table}[htbp]
+\centering
+\caption{Параметры лабораторной работы}
+\begin{tabularx}{\textwidth}{@{}Xl@{}}
+\hline
+Параметр & Значение \\
+\hline
+Номер ИСУ & 467857 \\
+Порт PostgreSQL & $5430+57=5487$ \\
+Порт Redis & $6370+57=6427$ \\
+Порт приложения & $8000+57=8057$ \\
+Префикс & \texttt{fedchenko} \\
+Учебный секретный ключ & \texttt{secret57fedchenko} \\
+Имя базы данных & \texttt{fedchenko57} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\chapter{Ход работы}
+
+Все команды выполнялись из каталога \texttt{solutions/assist-py} в ветке
+\texttt{lab-4}. Файл \texttt{.env} исключён из Git; пример переменных
+приведён в приложении.
+
+\newcommand{\Evidence}[2]{%
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{#1.png}
+    \caption{#2}
+  \end{figure}
+}
+
+\section{Запуск базового стека}
+
+В \texttt{docker-compose.yml} описаны сервисы \texttt{db}, \texttt{redis}
+и \texttt{app}. PostgreSQL и Redis имеют проверки работоспособности;
+\texttt{app} зависит от их состояния \texttt{service\_healthy}. После
+\texttt{docker compose up -d --build} все три сервиса получили статус
+\texttt{healthy}. Запросы к главной странице и \texttt{/health} вернули
+владельца \texttt{fedchenko}; приложение подтвердило подключение к БД.
+
+\Evidence{step-01-basic}{Состояние сервисов и ответы приложения}
+\clearpage
+
+\section{Порядок запуска и кэширование}
+
+Логи показывают, что PostgreSQL и Redis начали принимать подключения до
+запуска Uvicorn. Для ключа \texttt{weather:fedchenko:moscow} первый запрос
+\texttt{/weather/Moscow} вернул \texttt{source=api}, повторный ---
+\texttt{source=cache}. Эндпоинт \texttt{/cache/stats} показал город
+\texttt{moscow} и TTL 120~с. Ключ проверен напрямую через \texttt{redis-cli}.
+
+\Evidence{step-02-order}{Логи PostgreSQL, Redis и приложения}
+\clearpage
+\Evidence{step-03-cache}{Первый и повторный запросы погоды, статистика кэша}
+\clearpage
+
+\section{Сеть и том}
+
+Проверка \texttt{docker network inspect} обнаружила в сети
+\texttt{fedchenko-backend} все три контейнера. Именованный том
+\texttt{fedchenko-pgdata} хранит данные PostgreSQL между пересозданиями
+контейнеров.
+
+\Evidence{step-03-network}{Контейнеры в сети и именованный том}
+\clearpage
+
+\section{Масштабирование приложения}
+
+После остановки основного стека запущен
+\texttt{docker-compose.scale.yml} с ключом \texttt{--scale app=3}.
+Сервис \texttt{app} не имеет фиксированного \texttt{container\_name}; Docker
+назначил экземплярам порты 55095, 55094 и 55096. При повторном запуске для
+проверки HTTP были назначены порты 55476, 55477 и 55475. Каждый экземпляр ответил
+на \texttt{/health}. Первый запрос \texttt{/weather/London} вернул
+\texttt{source=api}, запросы через два других экземпляра ---
+\texttt{source=cache}; значит, Redis используется совместно.
+После проверки основной стек восстановлен.
+
+\Evidence{step-04-scale}{Три экземпляра приложения с разными портами}
+\clearpage
+\Evidence{step-04-shared-cache}{Ответы трёх экземпляров и общий Redis-кэш}
+\clearpage
+
+\section{Финальное состояние}
+
+На итоговом выводе показаны время выполнения, пользователь и хост,
+три работающих сервиса, сеть, том и ключ погоды в Redis.
+
+\Evidence{step-05-final}{Финальная проверка инфраструктуры и кэша}
+\clearpage
+
+\chapter{Вывод}
+
+Docker Compose запускает приложение после готовности PostgreSQL и Redis.
+Redis устраняет повторное обращение к погодному API в течение 120~с.
+Три экземпляра приложения успешно используют одну базу и общий кэш.
+
+\section*{Репозиторий}
+\href{\RepositoryURL}{mlproger/maxim-k8s, ветка lab-4}
+
+\startreportappendices
+\reportappendix{Конфигурация Docker Compose}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{docker-compose.yml}
+
+\reportappendix{Пример переменных окружения}
+\VerbatimInput[fontsize=\small,breaklines=true]{.env.example}

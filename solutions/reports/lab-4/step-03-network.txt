@@ -1,0 +1,6 @@
+$ docker network inspect fedchenko-backend --format {{range .Containers}}{{.Name}} {{end}}
+fedchenko-redis fedchenko-assistant fedchenko-postgres
+
+$ docker volume ls --filter name=fedchenko
+DRIVER    VOLUME NAME
+local     fedchenko-pgdata

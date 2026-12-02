@@ -1,0 +1,28 @@
+$ date +%d.%m.%Y %H:%M:%S %Z
+02.12.2026 13:02:45 MSK
+
+$ whoami
+hq-k69vj6wxgc
+
+$ hostname
+HQ-K69VJ6WX6C
+
+$ docker compose ps
+NAME                  IMAGE            COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+fedchenko-assistant   assist-py-app    "/bin/sh -c 'uvicorn…"   app       45 seconds ago   Up 38 seconds (healthy)   0.0.0.0:8057->8057/tcp, [::]:8057->8057/tcp
+fedchenko-postgres    postgres:15      "docker-entrypoint.s…"   db        45 seconds ago   Up 44 seconds (healthy)   0.0.0.0:5487->5432/tcp, [::]:5487->5432/tcp
+fedchenko-redis       redis:7-alpine   "docker-entrypoint.s…"   redis     45 seconds ago   Up 44 seconds (healthy)   0.0.0.0:6427->6379/tcp, [::]:6427->6379/tcp
+
+$ docker network ls --filter name=fedchenko
+NETWORK ID     NAME                DRIVER    SCOPE
+f67da97afa23   fedchenko-backend   bridge    local
+
+$ docker volume ls --filter name=fedchenko
+DRIVER    VOLUME NAME
+local     fedchenko-pgdata
+
+$ docker exec fedchenko-redis redis-cli KEYS weather:*
+weather:fedchenko:moscow
+
+$ curl -sS http://localhost:8057/cache/stats
+{"owner":"fedchenko","ttl_seconds":120,"cached_count":1,"cached_cities":["moscow"]}
