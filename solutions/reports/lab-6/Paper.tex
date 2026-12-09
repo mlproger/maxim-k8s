@@ -1,8 +1,8 @@
 \chapter{Цель работы}
 
-Развернуть приложение FastAPI с PostgreSQL и Redis в кластере k3s из двух
-Linux-узлов, настроить сборку и публикацию образа через GitHub Actions,
-проверить распределение подов, обновление и откат версии приложения.
+Собрать кластер k3s из двух Linux-узлов, настроить в GitHub Actions проверку
+приложения и публикацию образа в GHCR, развернуть FastAPI с PostgreSQL и Redis,
+проверить обновление и откат версии приложения.
 
 \section{Персональные параметры}
 
@@ -14,109 +14,154 @@ Linux-узлов, настроить сборку и публикацию обр
 Параметр & Значение \\
 \hline
 Номер ИСУ & 467857 \\
-Персональный префикс & \texttt{fedchenko} \\
-NodePort & 30057 \\
+Префикс & \texttt{fedchenko} \\
+NodePort & $30000+57=30057$ \\
 Учебный секретный ключ & \texttt{secret57fedchenko} \\
-База данных & \texttt{fedchenko57} \\
-Напарник (ФИО, ИСУ) & Ивановский Роман Евгеньевич, 466021 \\
+Имя базы данных & \texttt{fedchenko57} \\
+Напарник & Ивановский Роман Евгеньевич, ИСУ 466021 \\
 \hline
 \end{tabularx}
 \end{table}
 
 \chapter{Ход работы}
 
-\section{Схема стенда и кластер}
+Работа велась в ветке \texttt{lab-6} репозитория
+\href{\RepositoryURL}{mlproger/maxim-k8s}. Приложение и манифесты находятся в
+\texttt{solutions/assist-py/}; workflow --- в корневом каталоге
+\texttt{.github/workflows/ci.yml}.
 
-Стенд состоял из двух Ubuntu 24.04.5 ARM виртуальных машин Multipass на
-\emph{одном физическом Mac} напарника. ВМ \texttt{ci-master} работала как
-k3s server с именем узла \texttt{fedchenko-master} и адресом
-\texttt{192.168.252.3}; ВМ \texttt{iac-lab1} --- как k3s agent с именем
-\texttt{fedchenko-worker} и адресом \texttt{192.168.252.2}. Узлы были в одной
-виртуальной сети; связь между двумя физическими Mac в этой работе не
-проверялась. Версия k3s --- \texttt{v1.37.3+k3s1}.
+\section{Два физических устройства}
 
-Оба узла получили статус \texttt{Ready}. Master помечен \texttt{role=db},
-worker --- \texttt{role=app}. PostgreSQL с томом класса \texttt{local-path}
-закреплён за master. Это необходимо потому, что локальный том физически
-хранится на конкретном узле и не может быть автоматически перенесён на другой.
+Итоговый запуск участники выполнили на \emph{двух физических Mac}, подключённых
+к одному Wi-Fi. Master работал на Mac Максима, worker --- на Mac Романа.
+На каждом устройстве использовался Linux-узел для k3s.
 
-\reportscreenshot{evidence/cluster.png}{Визуализация вывода о двух узлах и подах}{fig:nodes}
+\begin{table}[htbp]
+\centering
+\caption{Распределение узлов итогового стенда}
+\begin{tabularx}{\textwidth}{@{}Xll@{}}
+\hline
+Физическое устройство & Имя узла & Назначение \\
+\hline
+Mac Максима & \texttt{fedchenko-master} & k3s server, база данных \\
+Mac Романа & \texttt{fedchenko-worker} & k3s agent, приложение \\
+\hline
+\end{tabularx}
+\end{table}
+
+Во время итогового запуска в университете пропал интернет.
+Сообщения между агентами и выводы команд не попали в Git. Распределение
+физических устройств в таблице записано со слов участников. IP-адреса
+Linux-узлов нельзя восстановить по подготовительному стенду: они могли
+отличаться.
+
+\section{Подготовительная проверка кластера}
+
+Перед итоговым запуском был отдельный прогон на двух Ubuntu~24.04 ARM
+виртуальных машинах \emph{одного} Mac. Его результаты сохранены в
+\path{evidence/local-rehearsal/}. Этот прогон проверяет конфигурацию k3s и
+приложения, но не доказывает связь между двумя физическими Mac.
+
+В подготовительном стенде оба узла получили статус \texttt{Ready}. Узел
+\texttt{fedchenko-master} имел метку \texttt{role=db}, узел
+\texttt{fedchenko-worker} --- \texttt{role=app}. Четыре пода приложения
+разместились по два на каждом узле, PostgreSQL --- на master. Адреса
+\texttt{192.168.252.3} и \texttt{192.168.252.2} относятся только к виртуальной
+сети этого подготовительного стенда.
+
+PostgreSQL с PersistentVolumeClaim закреплён за master, потому что класс
+\texttt{local-path} хранит данные на конкретном узле. При переносе пода базы
+на другой узел его локальный том не переезжает автоматически.
 
 \section{CI и публикация образа}
 
-В корне репозитория создан \texttt{.github/workflows/ci.yml}. При отправке
-коммита в \texttt{lab-6} job \texttt{test} устанавливает зависимости и проверяет
-синтаксис приложения. После него job \texttt{build-and-push} собирает образы
-для \texttt{linux/amd64} и \texttt{linux/arm64} и публикует их в GHCR с тегами
-\texttt{latest} и \texttt{sha-<короткий SHA>}. Оба job завершились успешно в
-\href{https://github.com/mlproger/maxim-k8s/actions/runs/48310590855}{запуске Actions 48310590855}.
-Образ \texttt{ghcr.io/mlproger/maxim-k8s:sha-5b87d6f} доступен без авторизации.
+Workflow запускается при \texttt{push} в \texttt{main} или \texttt{lab-6} и
+вручную через \texttt{workflow\_dispatch}. Job \texttt{test} устанавливает
+зависимости и выполняет \texttt{python -m compileall app}. Job
+\texttt{build-and-push} стартует после успешной проверки, собирает образ для
+\texttt{linux/amd64} и \texttt{linux/arm64}, публикует его в GHCR.
 
-\section{Развёртывание и проверки}
+В \href{https://github.com/mlproger/maxim-k8s/actions/runs/48310590855}{запуске Actions 48310590855}
+оба job завершились успешно. Образ
+\texttt{ghcr.io/mlproger/maxim-k8s:sha-5b87d6f} доступен для скачивания без
+авторизации. В Deployment указан SHA-тег, а не \texttt{latest}, чтобы
+развёртывание использовало конкретную сборку.
 
-Deployment приложения закреплён на SHA-теге образа и содержит четыре реплики.
-\texttt{topologySpreadConstraints} распределяет их между двумя узлами:
-по фактическому выводу две реплики работали на master и две на worker.
-PostgreSQL работал на master, Redis --- на worker. Service публиковал порт
-\texttt{5487} через NodePort \texttt{30057} на обоих узлах.
+\section{Приложение на двух узлах}
 
-Запросы \texttt{GET /} через оба узла вернули имена разных подов. Десять
-последовательных запросов показали балансировку между четырьмя репликами.
-\texttt{GET /health} вернул \texttt{database: connected} и \texttt{redis: true}.
-Первый запрос \texttt{/weather/Moscow} вернул \texttt{source: api}, второй
-через другой узел --- \texttt{source: cache}. Заметка, записанная через master,
-прочиталась через worker.
+Deployment содержит четыре реплики. Правило распределения размещает их по
+имени узла. PostgreSQL закреплён за узлом с меткой
+\texttt{role=db}; Service приложения имеет NodePort~30057 и направляет трафик
+на порт~5487 контейнера.
 
-\reportscreenshot{evidence/application.png}{Визуализация проверенных ответов приложения}{fig:app}
+В подготовительном прогоне NodePort отвечал с обеих ВМ. Запросы к \texttt{GET /}
+вернули разные значения \texttt{hostname}; десять запросов показали ответы
+разных подов. \texttt{/health} вернул \texttt{database: connected} и
+\texttt{redis: true}. Первый запрос \texttt{/weather/Moscow} дал
+\texttt{source: api}, второй с другого узла --- \texttt{source: cache}.
+Заметка, записанная через master, читалась через worker. Фактические ответы
+сохранены в \path{evidence/local-rehearsal/application.txt}.
 
 \section{Обновление и откат}
 
-Для видимого обновления ответ главной страницы изменён на сообщение
-\texttt{ЛР6: обновлённая версия}, поле \texttt{version} --- на \texttt{1.1}.
-Коммит \texttt{67599d0} прошёл оба job в
+Для обновления в \texttt{GET /} добавлен текст <<ЛР6: обновлённая версия>> и
+\texttt{version: 1.1}. Коммит \texttt{67599d0} прошёл оба job в
 \href{https://github.com/mlproger/maxim-k8s/actions/runs/48319085249}{запуске Actions 48319085249}.
-Образ \texttt{sha-67599d0} был установлен в Deployment; команда
-\texttt{kubectl rollout status} завершилась успешно. \texttt{GET /} вернул
-новое сообщение и \texttt{version: 1.1}. После \texttt{kubectl rollout undo}
-Deployment вернулся к \texttt{sha-5b87d6f}, а ответ --- к \texttt{version: 1.0}.
-В финальном выводе оба узла \texttt{Ready}, поды приложения находятся на обоих
-узлах: один на master и три на worker. После отката наблюдалось распределение
-1/3, а не исходное 2/2; отдельной перебалансировки подов не проводилось.
+На подготовительном стенде образ \texttt{sha-67599d0} успешно развернулся:
+\texttt{kubectl rollout status} завершился, \texttt{GET /} показал версию~1.1.
+После \texttt{kubectl rollout undo} Deployment вернулся к
+\texttt{sha-5b87d6f}, а ответ --- к версии~1.0. Полный вывод сохранён в
+\path{evidence/local-rehearsal/rolling-update.txt}.
 
-\reportscreenshot{evidence/rolling-update.png}{Визуализация вывода обновления и отката}{fig:rollout}
+SHA-тег или digest однозначно задаёт содержимое образа. Тег
+\texttt{latest} может быть переназначен новой сборке и не позволяет надёжно
+воспроизвести обновление или откат.
 
-Для воспроизводимого развёртывания лучше использовать SHA-тег или digest:
-он однозначно задаёт содержимое образа. Тег \texttt{latest} со временем
-переназначается и не позволяет надёжно восстановить предыдущую версию.
+\section{Отказоустойчивость и границы доказательств}
 
-\section{Отказоустойчивость}
+При остановке \texttt{k3s-agent} на worker в подготовительном стенде worker
+перешёл в \texttt{NotReady}, а master остался \texttt{Ready}. В момент проверки
+API ещё показывал старое состояние подов worker; такой вывод не подтверждает
+их доступность. После запуска агента оба узла снова стали \texttt{Ready}.
 
-После остановки \texttt{k3s-agent} worker перешёл в \texttt{NotReady}, а
-master остался \texttt{Ready}. В момент снимка API ещё показывал поды worker как
-\texttt{Running}; это не подтверждает их доступность, так как информация о
-состоянии подов обновляется с задержкой. После запуска агента оба узла снова
-стали \texttt{Ready}.
+Сохранённые в Git выводы \texttt{kubectl}, ответы HTTP и визуализации относятся
+к подготовительному стенду на одном Mac. Для итогового стенда на двух Mac
+отдельного терминального журнала и скриншотов в доступных материалах нет.
+Поэтому отчёт не приписывает итоговому стенду IP-адреса, распределение подов
+или результаты rolling update из подготовительного прогона.
 
-\reportscreenshot{evidence/final-output.png}{Визуализация финального вывода до обновления}{fig:final}
+\begin{table}[htbp]
+\centering
+\caption{Доступные подтверждения этапов}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\hline
+Этап & Подтверждение \\
+\hline
+CI и GHCR & Успешные запуски GitHub Actions и доступный образ \\
+Локальный прогон & Сохранённые выводы \texttt{kubectl} и ответы HTTP \\
+Два физических Mac & Сообщение участников; терминальный журнал не сохранился \\
+\hline
+\end{tabularx}
+\end{table}
 
 \chapter{Вывод}
 
-На двух Linux-ВМ проверены кластер k3s, публикация образа через CI,
-развёртывание приложения, распределение четырёх реплик, доступ через NodePort,
-общие PostgreSQL и Redis, а также реакция на остановку worker. Проверка
-rolling update и отката выполнена с успешным результатом.
-Стенд из двух ВМ на одном Mac не подтверждает связь между двумя физическими
-компьютерами.
+Участники выполнили итоговый запуск на двух физических Mac: master на
+устройстве Максима, worker на устройстве Романа. GitHub Actions успешно
+проверил приложение и опубликовал многоплатформенный образ. Отдельный
+подготовительный прогон подтвердил работу k3s, четырёх реплик, NodePort,
+PostgreSQL, Redis, обновления, отката и реакцию на остановку worker.
+Отсутствие сохранённых выводов итогового межмашинного запуска ограничивает
+доказательную часть отчёта.
 
 \section*{Репозиторий и CI}
 \href{\RepositoryURL}{mlproger/maxim-k8s, ветка lab-6}.\\
-\href{https://github.com/mlproger/maxim-k8s/actions/runs/48310590855}{Успешный запуск CI}.
+\href{https://github.com/mlproger/maxim-k8s/actions/runs/48322591687}{Успешный запуск CI после публикации отчёта}.
 
 \startreportappendices
 \reportappendix{Workflow CI}
-\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../../.github/workflows/ci.yml}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{../../../.github/workflows/ci.yml}
 
-\reportappendix{Фактические выводы кластера}
-\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/cluster.txt}
-\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/worker-interruption.txt}
-\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/final-after-rollback.txt}
+\reportappendix{Вывод подготовительного стенда}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/local-rehearsal/cluster.txt}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/local-rehearsal/worker-interruption.txt}
