@@ -19,6 +19,8 @@ spec:
       labels:
         app: fedchenko-postgres
     spec:
+      nodeSelector:
+        role: db
       containers:
         - name: postgres
           image: postgres:15

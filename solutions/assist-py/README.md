@@ -1,5 +1,7 @@
 # Assistant
 
+[![ci](https://github.com/mlproger/maxim-k8s/actions/workflows/ci.yml/badge.svg?branch=lab-6)](https://github.com/mlproger/maxim-k8s/actions/workflows/ci.yml?query=branch%3Alab-6)
+
 Персональный ассистент на FastAPI. Репозиторий ведётся в рамках лабораторных по Docker и Kubernetes.
 
 Автор: Федченко Максим, ИСУ 467857
@@ -188,7 +190,7 @@ kubectl apply -f k8s/app-service.yaml
 kubectl get pods -o wide          # все поды Running, READY 1/1
 kubectl get pvc                  # fedchenko-postgres-pvc в статусе Bound
 kubectl get svc                  # у fedchenko-app тип NodePort
-kubectl port-forward svc/fedchenko-app 8080:80
+kubectl port-forward svc/fedchenko-app 8080:5487
 ```
 
 Во втором терминале:
@@ -234,7 +236,7 @@ Readiness показывает, готов ли под принимать тра
 
 ```bash
 cd ../reports/lab-5
-kubectl port-forward svc/fedchenko-app 8080:80 &
+kubectl port-forward svc/fedchenko-app 8080:5487 &
 kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8081:80 &
 python capture_evidence.py
 ```
@@ -243,3 +245,31 @@ python capture_evidence.py
 нему `step-*.png`. В каталоге отчёта дважды выполните
 `pdflatex -no-shell-escape -halt-on-error main.tex` и сохраните готовый PDF как
 `ЛР5_Федченко_МВ_467857.pdf`.
+
+## CI/CD и кластер (ЛР №6)
+
+Ветка `lab-6` собирает образ в GitHub Actions после проверки Python-кода и
+публикует его в GHCR для `linux/amd64` и `linux/arm64`. Образ для кластера
+закрепляется тегом `sha-<короткий SHA>` из успешного запуска Actions.
+
+Схема: `fedchenko-master` (k3s server, метка `role=db`, PostgreSQL с
+`local-path` PVC) ↔ `fedchenko-worker` (k3s agent, метка `role=app`).
+Четыре реплики приложения распределяются между узлами через
+`topologySpreadConstraints`; Redis доступен обоим узлам внутри кластера.
+NodePort приложения — `30057`, внутренний порт — `5487`.
+
+На master после подключения worker и назначения меток примените манифесты из
+`solutions/assist-py/`. Сначала создайте локальный `k8s/app-secret.yaml` из
+шаблона и задайте свои учебные значения. Файл исключён из Git. Применяйте
+файлы по порядку, показанному в разделе ЛР №5; `app-deployment.yaml` должен
+содержать SHA образа из успешного CI. Для проверки используйте
+`kubectl get nodes -o wide`, `kubectl get pods -o wide` и запросы на
+`http://<IP_узла>:30057/` с обеих машин.
+
+Новая версия: измените видимый текст приложения, запушьте коммит в `lab-6`,
+дождитесь зелёного CI и выполните
+`kubectl set image deployment/fedchenko-app app=ghcr.io/mlproger/maxim-k8s:sha-<новый_SHA>`.
+Проверьте `kubectl rollout status deployment/fedchenko-app` и ответ `GET /`.
+Для отката выполните `kubectl rollout undo deployment/fedchenko-app`, затем
+снова проверьте статус. Тег с SHA фиксирует точный образ; `latest` может
+указывать на разные сборки в разное время.

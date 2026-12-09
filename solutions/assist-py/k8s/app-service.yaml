@@ -1,5 +1,4 @@
-# NodePort: даёт приложению адрес на хосте.
-# Открыть в браузере: minikube service fedchenko-app.
+# NodePort 30057: доступ к приложению на обоих узлах k3s.
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,5 +11,6 @@ spec:
     app: fedchenko-app
   ports:
     - name: http
-      port: 80
+      port: 5487
       targetPort: http
+      nodePort: 30057
