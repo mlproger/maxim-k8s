@@ -1,0 +1,78 @@
+# FastAPI-приложение: 2 реплики за одним Service.
+# DATABASE_URL собирается из переменных ConfigMap и Secret: kubelet подставляет
+# $(POSTGRES_USER) и $(POSTGRES_PASSWORD), значения которых объявлены выше.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fedchenko-app
+  labels:
+    app: fedchenko-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: fedchenko-app
+  template:
+    metadata:
+      labels:
+        app: fedchenko-app
+    spec:
+      # В Docker Compose порядок запуска задавал depends_on с condition:
+      # service_healthy. В Kubernetes такой связи между Deployment нет, поэтому
+      # приложение ждёт порты базы и кэша в init-контейнере: без него первый
+      # запуск падает, пока PostgreSQL выполняет initdb.
+      initContainers:
+        - name: wait-for-dependencies
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z fedchenko-redis 6379; do echo "waiting for redis"; sleep 2; done
+              until nc -z fedchenko-postgres 5432; do echo "waiting for postgres"; sleep 2; done
+              echo "dependencies are ready"
+      containers:
+        - name: app
+          # Образ из ЛР №4, загруженный в кластер командой
+          # minikube image load fedchenko-assistant:v5.
+          image: fedchenko-assistant:v5
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5487
+          envFrom:
+            - configMapRef:
+                name: fedchenko-app-config
+          env:
+            - name: APP_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: fedchenko-app-secret
+                  key: APP_SECRET
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fedchenko-app-secret
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@fedchenko-postgres:5432/$(POSTGRES_DB)"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5487
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5487
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

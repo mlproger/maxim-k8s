@@ -1,0 +1,22 @@
+# Бонусный этап: Ingress по адресу fedchenko.local.
+# Требует аддона: minikube addons enable ingress
+# Проверка: curl -H "Host: fedchenko.local" http://$(minikube ip)/
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fedchenko-app-ingress
+  labels:
+    app: fedchenko-app
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: fedchenko.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: fedchenko-app
+                port:
+                  number: 80
