@@ -1,0 +1,78 @@
+# PostgreSQL 15 для заметок. Использует PVC и ClusterIP-сервис fedchenko-postgres.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fedchenko-postgres
+  labels:
+    app: fedchenko-postgres
+spec:
+  replicas: 1
+  # Том ReadWriteOnce подключается только к одному поду, поэтому старый под
+  # должен полностью остановиться до запуска нового.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: fedchenko-postgres
+  template:
+    metadata:
+      labels:
+        app: fedchenko-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: fedchenko-app-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: fedchenko-app-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fedchenko-app-secret
+                  key: POSTGRES_PASSWORD
+            # Отдельный подкаталог: в корне тома точка монтирования содержит
+            # служебный каталог lost+found, и initdb отказывается там работать.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: fedchenko-postgres-pvc

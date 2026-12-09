@@ -1,0 +1,14 @@
+# Запрос на постоянное хранилище для PostgreSQL.
+# Данные переживают удаление и пересоздание пода базы.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fedchenko-postgres-pvc
+  labels:
+    app: fedchenko-postgres
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

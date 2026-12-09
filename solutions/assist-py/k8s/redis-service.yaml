@@ -1,0 +1,16 @@
+# Внутренний адрес кэша: fedchenko-redis:6379.
+# Именно это имя подставляется в REDIS_URL приложения.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fedchenko-redis
+  labels:
+    app: fedchenko-redis
+spec:
+  type: ClusterIP
+  selector:
+    app: fedchenko-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

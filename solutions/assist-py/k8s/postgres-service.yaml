@@ -1,0 +1,16 @@
+# Стабильное DNS-имя базы внутри кластера: fedchenko-postgres:5432.
+# Клиенты ходят по имени Service, а не по имени пода, которое меняется.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fedchenko-postgres
+  labels:
+    app: fedchenko-postgres
+spec:
+  type: ClusterIP
+  selector:
+    app: fedchenko-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

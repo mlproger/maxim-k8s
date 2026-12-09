@@ -1,0 +1,42 @@
+# Redis 7 как общий кэш погоды. Данные не хранятся на томе:
+# после перезапуска кэш просто наполняется заново.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fedchenko-redis
+  labels:
+    app: fedchenko-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fedchenko-redis
+  template:
+    metadata:
+      labels:
+        app: fedchenko-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

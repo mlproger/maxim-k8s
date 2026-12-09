@@ -1,0 +1,15 @@
+# Несекретная конфигурация приложения и базы.
+# Значения перенесены из .env ЛР №4: адреса теперь указывают на Service, а не
+# на имена сервисов Docker Compose.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fedchenko-app-config
+  labels:
+    app: fedchenko-app
+data:
+  APP_OWNER: "fedchenko"
+  POSTGRES_USER: "user_57"
+  POSTGRES_DB: "fedchenko57"
+  REDIS_URL: "redis://fedchenko-redis:6379/0"
+  CACHE_TTL: "120"
