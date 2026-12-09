@@ -1,9 +1,12 @@
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 import os
 import json
+import socket
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 import httpx
 import psycopg
 import redis.asyncio as redis
@@ -12,6 +15,10 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 REDIS_URL = os.getenv("REDIS_URL")
 CACHE_TTL = int(os.getenv("CACHE_TTL", "120"))
 redis_client = redis.from_url(REDIS_URL, decode_responses=True) if REDIS_URL else None
+
+# In Kubernetes gethostname() returns the Pod name, so the field also proves that
+# the request reached a Pod and not the Docker container of the previous lab.
+HOSTNAME = socket.gethostname()
 
 
 def connect_db():
@@ -48,26 +55,49 @@ class Note(BaseModel):
 notes: list[str] = []
 
 
+def check_database() -> None:
+    """Raise psycopg.Error when the database is not usable."""
+    with connect_db() as connection:
+        connection.execute("SELECT 1 FROM notes LIMIT 1")
+
+
 @app.get("/")
 async def root():
     return {
         "message": f"👋 Привет, {OWNER}!",
         "service": "personal-assistant",
         "version": "1.0",
+        "hostname": HOSTNAME,
+        "server_time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "endpoints": ["/me", "/notes", "/weather/{city}", "/cache/stats", "/secret/{key}"],
     }
 
 
 @app.get("/health")
-def health():
+async def health():
+    database = "not_configured"
     if DATABASE_URL:
         try:
-            with connect_db() as connection:
-                connection.execute("SELECT 1 FROM notes LIMIT 1")
+            await run_in_threadpool(check_database)
         except psycopg.Error as error:
             raise HTTPException(status_code=503, detail="Database unavailable") from error
-        return {"status": "healthy", "owner": OWNER, "database": "connected"}
-    return {"status": "healthy", "owner": OWNER}
+        database = "connected"
+
+    redis_available = False
+    if redis_client is not None:
+        try:
+            redis_available = bool(await redis_client.ping())
+        except redis.RedisError:
+            redis_available = False
+
+    return {
+        "status": "healthy",
+        "owner": OWNER,
+        "hostname": HOSTNAME,
+        "database": database,
+        "redis": redis_available,
+        "cache_ttl": CACHE_TTL,
+    }
 
 
 @app.get("/me")
