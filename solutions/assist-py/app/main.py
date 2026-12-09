@@ -64,9 +64,9 @@ def check_database() -> None:
 @app.get("/")
 async def root():
     return {
-        "message": f"👋 Привет, {OWNER}!",
+        "message": f"👋 Привет, {OWNER}! ЛР6: обновлённая версия.",
         "service": "personal-assistant",
-        "version": "1.0",
+        "version": "1.1",
         "hostname": HOSTNAME,
         "server_time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "endpoints": ["/me", "/notes", "/weather/{city}", "/cache/stats", "/secret/{key}"],
