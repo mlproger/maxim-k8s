@@ -1,0 +1,17 @@
+$ kubectl exec deploy/fedchenko-redis -- redis-cli DEL weather:fedchenko:moscow
+1
+
+$ curl -sS http://127.0.0.1:8080/weather/Moscow   # первый запрос, source=api
+{"city":"Москва","country":"Россия","coordinates":{"lat":55.75204,"lon":37.61781},"temperature_c":-1.5,"humidity_pct":94,"wind_km_h":5.3,"condition":"🌨 Небольшой снег","source":"api"}
+
+$ curl -sS http://127.0.0.1:8080/weather/Moscow   # повторный запрос, source=cache
+{"city":"Москва","country":"Россия","coordinates":{"lat":55.75204,"lon":37.61781},"temperature_c":-1.5,"humidity_pct":94,"wind_km_h":5.3,"condition":"🌨 Небольшой снег","source":"cache"}
+
+$ curl -sS http://127.0.0.1:8080/cache/stats   # статистика кэша
+{"owner":"fedchenko","ttl_seconds":120,"cached_count":1,"cached_cities":["moscow"]}
+
+$ kubectl exec deploy/fedchenko-redis -- redis-cli KEYS weather:*
+weather:fedchenko:moscow
+
+$ kubectl exec deploy/fedchenko-redis -- redis-cli TTL weather:fedchenko:moscow
+119

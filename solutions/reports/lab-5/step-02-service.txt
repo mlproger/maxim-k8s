@@ -1,0 +1,7 @@
+$ kubectl get pods -l app=fedchenko-app -o custom-columns=NAME:.metadata.name,IP:.status.podIP,READY:.status.containerStatuses[0].ready
+NAME                             IP           READY
+fedchenko-app-6f474f5847-982fw   10.244.0.8   true
+fedchenko-app-6f474f5847-xrh7h   10.244.0.9   true
+
+$ curl -sS http://127.0.0.1:8080/   # главная страница, hostname - имя пода
+{"message":"👋 Привет, fedchenko!","service":"personal-assistant","version":"1.0","hostname":"fedchenko-app-6f474f5847-982fw","server_time":"2026-12-09T01:05:40+00:00","endpoints":["/me","/notes","/weather/{city}","/cache/stats","/secret/{key}"]}

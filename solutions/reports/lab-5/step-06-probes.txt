@@ -1,0 +1,18 @@
+$ kubectl describe pod fedchenko-app-6f474f5847-982fw | Select-String "Ready|Readiness|Liveness|Restart|Image"
+Name:             fedchenko-app-6f474f5847-982fw
+Image:         busybox:1.36
+State:          Terminated
+Ready:          True
+Restart Count:  0
+Image:          fedchenko-assistant:v5
+State:          Running
+Ready:          True
+Restart Count:  0
+Liveness:   http-get http://:5487/health delay=15s timeout=1s period=20s #success=1 #failure=3
+Readiness:  http-get http://:5487/health delay=5s timeout=1s period=10s #success=1 #failure=3
+Initialized                 True
+ContainersReady             True
+PodScheduled                True
+ConfigMapName:           kube-root-ca.crt
+$ curl -sS http://127.0.0.1:8080/health   # ответ пробы
+{"status":"healthy","owner":"fedchenko","hostname":"fedchenko-app-6f474f5847-982fw","database":"connected","redis":true,"cache_ttl":120}

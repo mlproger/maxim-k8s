@@ -1,0 +1,31 @@
+$ kubectl get nodes
+NAME       STATUS   ROLES           AGE   VERSION
+minikube   Ready    control-plane   43m   v1.37.0
+
+$ kubectl get all
+NAME                                      READY   STATUS    RESTARTS   AGE
+pod/fedchenko-app-6f474f5847-982fw        1/1     Running   0          3m22s
+pod/fedchenko-app-6f474f5847-xrh7h        1/1     Running   0          3m22s
+pod/fedchenko-postgres-59d6cb47fd-7pxqx   1/1     Running   0          23s
+pod/fedchenko-redis-7c974d4f64-77pmd      1/1     Running   0          2m55s
+
+NAME                         TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
+service/fedchenko-app        NodePort    10.98.204.45    <none>        80:31298/TCP   41m
+service/fedchenko-postgres   ClusterIP   10.106.153.13   <none>        5432/TCP       41m
+service/fedchenko-redis      ClusterIP   10.102.50.240   <none>        6379/TCP       41m
+service/kubernetes           ClusterIP   10.96.0.1       <none>        443/TCP        43m
+
+NAME                                 READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/fedchenko-app        2/2     2            2           41m
+deployment.apps/fedchenko-postgres   1/1     1            1           41m
+deployment.apps/fedchenko-redis      1/1     1            1           41m
+
+NAME                                            DESIRED   CURRENT   READY   AGE
+replicaset.apps/fedchenko-app-56875dbc7         0         0         0       41m
+replicaset.apps/fedchenko-app-6f474f5847        2         2         2       40m
+replicaset.apps/fedchenko-postgres-59d6cb47fd   1         1         1       41m
+replicaset.apps/fedchenko-redis-7c974d4f64      1         1         1       41m
+
+$ kubectl get pvc
+NAME                     STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+fedchenko-postgres-pvc   Bound    pvc-bd93afe5-7e41-4eb2-896c-178bfeebf316   1Gi        RWO            standard       <unset>                 41m

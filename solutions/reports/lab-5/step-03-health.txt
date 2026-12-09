@@ -1,0 +1,2 @@
+$ curl -sS http://127.0.0.1:8080/health   # статус PostgreSQL и Redis
+{"status":"healthy","owner":"fedchenko","hostname":"fedchenko-app-6f474f5847-982fw","database":"connected","redis":true,"cache_ttl":120}

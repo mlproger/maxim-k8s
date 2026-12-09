@@ -1,0 +1,25 @@
+$ kubectl get ingress
+NAME                    CLASS   HOSTS             ADDRESS        PORTS   AGE
+fedchenko-app-ingress   nginx   fedchenko.local   192.168.49.2   80      37m
+
+$ kubectl describe ingress fedchenko-app-ingress
+Name:             fedchenko-app-ingress
+Labels:           app=fedchenko-app
+Namespace:        default
+Address:          192.168.49.2
+Ingress Class:    nginx
+Default backend:  <default>
+Rules:
+  Host             Path  Backends
+  ----             ----  --------
+  fedchenko.local  
+                   /   fedchenko-app:80 (10.244.0.8:5487,10.244.0.9:5487)
+Annotations:       <none>
+Events:
+  Type    Reason  Age                    From                      Message
+  ----    ------  ----                   ----                      -------
+  Normal  Sync    36m (x2 over 37m)      nginx-ingress-controller  Scheduled for sync
+  Normal  Sync    2m42s (x3 over 3m42s)  nginx-ingress-controller  Scheduled for sync
+
+$ curl -sS -H Host: fedchenko.local http://127.0.0.1:8081/health   # запрос через Ingress по Host
+{"status":"healthy","owner":"fedchenko","hostname":"fedchenko-app-6f474f5847-982fw","database":"connected","redis":true,"cache_ttl":120}

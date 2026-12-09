@@ -1,0 +1,260 @@
+\chapter{Цель работы}
+
+Развернуть приложение из ЛР №4 (FastAPI + PostgreSQL + Redis) в локальном
+кластере Kubernetes, заменив Docker Compose стандартными ресурсами кластера:
+Deployment, Service, ConfigMap, Secret и PersistentVolumeClaim; настроить пробы
+работоспособности и проверить работу эндпоинтов.
+
+\section{Персональные параметры}
+
+\begin{table}[htbp]
+\centering
+\caption{Параметры лабораторной работы}
+\begin{tabularx}{\textwidth}{@{}Xl@{}}
+\hline
+Параметр & Значение \\
+\hline
+Номер ИСУ & 467857 \\
+Последние две цифры ИСУ & 57 \\
+Персональный префикс & \texttt{fedchenko} \\
+Секретный ключ & \texttt{secret57fedchenko} \\
+Имя базы данных & \texttt{fedchenko57} \\
+Пользователь PostgreSQL & \texttt{user\_57} \\
+Порт приложения & 5487 (из \texttt{Dockerfile} ЛР №4) \\
+\hline
+\end{tabularx}
+\end{table}
+
+Значения совпадают с ЛР №4: они заданы переменными окружения, а не зашиты в код,
+поэтому переносятся в Kubernetes без изменений.
+
+\chapter{Ход работы}
+
+Все команды выполнялись из каталога \texttt{solutions/assist-py} в ветке
+\texttt{lab-5}. Кластер --- \texttt{minikube} v1.39.0 с драйвером
+\texttt{docker}, Kubernetes v1.37.0, 2~CPU и 4~ГБ памяти.
+
+\section{Этап 1. Подготовка образа}
+
+Приложение изменилось по сравнению с ЛР №4: главная страница теперь отдаёт поле
+\texttt{hostname} (в кластере \texttt{socket.gethostname()} возвращает имя пода) и
+\texttt{server\_time}, а \texttt{/health} дополнительно проверяет Redis и
+возвращает поле \texttt{redis}.
+
+Образ собран из того же \texttt{Dockerfile}, что и в ЛР №4, и загружен в кластер
+напрямую, без публикации в реестре:
+
+\begin{code}
+docker build -t fedchenko-assistant:v5 .
+minikube image load fedchenko-assistant:v5
+\end{code}
+
+В манифесте указан \texttt{imagePullPolicy: IfNotPresent}: образ уже лежит в
+containerd узла, и кластер не обращается к Docker Hub. Проверить архитектуру
+образа можно командой
+\texttt{docker image inspect fedchenko-assistant:v5 -{}-format "\{\{.Architecture\}\}"};
+на Linux-узле ожидается \texttt{amd64}.
+
+\section{Этап 2. Развёртывание базы данных и кэша}
+
+Для PostgreSQL созданы три ресурса: PersistentVolumeClaim на 1~ГиБ,
+Deployment с одной репликой и Service типа ClusterIP с именем
+\texttt{fedchenko-postgres}. Для Redis --- Deployment и Service
+\texttt{fedchenko-redis}; том кэшу не нужен, после перезапуска он наполняется
+заново.
+
+Имя Service заменяет имя сервиса из Docker Compose: в Compose приложение
+подключалось к \texttt{db:5432} и \texttt{redis:6379}, в Kubernetes --- к
+\texttt{fedchenko-postgres:5432} и \texttt{fedchenko-redis:6379}. Клиенты
+обращаются к Service, а не к поду, потому что имя пода меняется при каждом
+пересоздании.
+
+Две детали Deployment базы:
+
+\begin{itemize}
+  \item стратегия \texttt{Recreate}: том \texttt{ReadWriteOnce} подключается
+        только к одному поду, поэтому старый под должен остановиться до запуска
+        нового;
+  \item переменная \texttt{PGDATA=/var/lib/postgresql/data/pgdata}: \texttt{initdb}
+        требует пустой каталог, а в корне тома есть служебный \texttt{lost+found}.
+\end{itemize}
+
+\section{Этап 3. Развёртывание приложения}
+
+Несекретные переменные вынесены в ConfigMap \texttt{fedchenko-app-config}
+(\texttt{APP\_OWNER}, \texttt{POSTGRES\_USER}, \texttt{POSTGRES\_DB},
+\texttt{REDIS\_URL}, \texttt{CACHE\_TTL}), пароли --- в Secret
+\texttt{fedchenko-app-secret} (\texttt{APP\_SECRET},
+\texttt{POSTGRES\_PASSWORD}). Настоящий \texttt{app-secret.yaml} исключён из Git,
+в репозитории лежит шаблон \texttt{app-secret.example.yaml}.
+
+\texttt{DATABASE\_URL} не хранится целиком: строка собирается в манифесте, а
+kubelet подставляет в неё значения объявленных выше переменных:
+
+\begin{code}
+- name: DATABASE_URL
+  value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@fedchenko-postgres:5432/$(POSTGRES_DB)"
+\end{code}
+
+Deployment приложения запускает две реплики. Service типа NodePort
+\texttt{fedchenko-app} публикует их наружу на порту 80 и направляет трафик в
+\texttt{targetPort: http} (5487). Разные реплики получают разные имена подов,
+поэтому поле \texttt{hostname} в ответе подтверждает, что запрос обслужил под
+кластера, а не контейнер Docker.
+
+Первый запуск выявил отсутствие порядка запуска: приложение падало с ошибкой
+\texttt{psycopg.OperationalError: Connection refused}, пока PostgreSQL выполнял
+\texttt{initdb}. В Docker Compose эту роль играл \texttt{depends\_on} с условием
+\texttt{service\_healthy}. В Kubernetes связи между Deployment нет, поэтому в
+\texttt{app-deployment.yaml} добавлен init-контейнер, который ждёт открытия
+портов базы и кэша:
+
+\begin{code}
+initContainers:
+  - name: wait-for-dependencies
+    image: busybox:1.36
+    command: ["sh", "-c", "until nc -z fedchenko-redis 6379; do sleep 2; done; \
+                           until nc -z fedchenko-postgres 5432; do sleep 2; done"]
+\end{code}
+
+\section{Этап 4. Проверка}
+
+Порядок применения манифестов важен: сначала Secret и ConfigMap, затем PVC,
+Deployment и Service базы и кэша, в конце --- приложение. После первого
+применения каталог обновляется одной командой \texttt{kubectl apply -f k8s/}.
+
+На рисунке~\ref{fig:pods} показано состояние кластера: узел \texttt{Ready},
+четыре пода в состоянии \texttt{Running} с \texttt{READY 1/1} и без
+перезапусков, том \texttt{fedchenko-postgres-pvc} в статусе \texttt{Bound}.
+
+\reportscreenshot{step-01-pods.png}{Узлы, поды, сервисы, Deployment и том}{fig:pods}
+\clearpage
+
+Приложение проверялось через проброс порта: команда \texttt{kubectl
+port-forward} от Service \texttt{fedchenko-app} на локальный порт 8080
+работает без интерактивного туннеля, который требует \texttt{minikube service}
+на Windows с драйвером \texttt{docker}.
+Рисунок~\ref{fig:service} подтверждает, что имя пода в ответе совпадает с именем
+одного из подов Deployment.
+
+\reportscreenshot{step-02-service.png}{Адреса подов и ответ главной страницы}{fig:service}
+\clearpage
+
+Эндпоинт \texttt{/health} вернул \texttt{database: connected} и
+\texttt{redis: true}: проверены оба соединения (рисунок~\ref{fig:health}).
+
+\reportscreenshot{step-03-health.png}{Ответ GET /health}{fig:health}
+\clearpage
+
+Кэширование работает так же, как в ЛР №4: первый запрос
+\texttt{/weather/Moscow} вернул \texttt{source: api}, повторный ---
+\texttt{source: cache}. Ключ \texttt{weather:fedchenko:moscow} найден в Redis
+через \texttt{kubectl exec}, TTL равен 119~с при настроенных 120~с
+(рисунок~\ref{fig:cache}).
+
+\reportscreenshot{step-04-cache.png}{Кэширование погоды и ключ в Redis}{fig:cache}
+\clearpage
+
+Заметки сохраняются в PostgreSQL: \texttt{POST /notes} вернул
+\texttt{status: saved}, а \texttt{GET /notes} --- сохранённый текст
+(рисунок~\ref{fig:notes}).
+
+\reportscreenshot{step-05-notes.png}{Запись и чтение заметок}{fig:notes}
+\clearpage
+
+\section{Этап 5. Пробы работоспособности}
+
+В контейнер приложения добавлены две HTTP-пробы на \texttt{/health}:
+readiness с задержкой 5~с и периодом 10~с, liveness с задержкой 15~с и периодом
+20~с. На рисунке~\ref{fig:probes} видно, что в Conditions пода
+\texttt{Initialized}, \texttt{ContainersReady}, \texttt{PodScheduled} и
+\texttt{Ready} равны \texttt{True}, счётчик перезапусков равен нулю, а обе пробы
+описаны в секции контейнера.
+
+\reportscreenshot{step-06-probes.png}{Состояние пода и настройки проб}{fig:probes}
+\clearpage
+
+\textbf{Чем readiness отличается от liveness.} Readiness отвечает на вопрос
+<<готов ли под принимать трафик>>. Пока проба не проходит, под остаётся
+запущенным, но kubelet исключает его из эндпоинтов Service, и трафик на него не
+идёт. Liveness отвечает на вопрос <<жив ли контейнер>>: при провале kubelet
+перезапускает контейнер. Поэтому readiness можно включать сразу и часто, а
+liveness --- позже и реже, чтобы приложение успело стартовать и не попало под
+перезапуск из-за временной недоступности зависимости.
+
+В этой работе обе пробы смотрят на \texttt{/health}, который проверяет ещё и
+PostgreSQL. Такое решение удобно для демонстрации, но у него есть цена: при
+перезапуске базы liveness приложения тоже начинает падать. На защите это видно в
+событиях \texttt{Liveness probe failed: HTTP probe failed with statuscode: 503}.
+В рабочем кластере liveness обычно делают независимым от внешних зависимостей,
+а проверку базы оставляют только readiness-пробе.
+
+\section{Бонус: Ingress}
+
+Включён аддон \texttt{minikube addons enable ingress} и описан
+\texttt{app-ingress.yaml} с хостом \texttt{fedchenko.local}: он отправляет запросы
+на Service \texttt{fedchenko-app}. На рисунке~\ref{fig:ingress} показано, что
+Ingress связан с обоими подами приложения, а запрос с заголовком
+\texttt{Host: fedchenko.local} получает корректный ответ; для неизвестного хоста
+контроллер возвращает 404.
+
+\reportscreenshot{step-07-ingress.png}{Ingress и запрос по хосту fedchenko.local}{fig:ingress}
+\clearpage
+
+\section{Реплики и балансировка}
+
+Service распределяет запросы между репликами приложения. В
+рисунке~\ref{fig:replicas} шесть последовательных запросов к
+\texttt{http://fedchenko-app/} изнутри кластера попали в оба пода, и каждый ответ
+содержит имя пода, обслужившего запрос.
+
+\reportscreenshot{step-08-replicas.png}{Две реплики приложения за одним Service}{fig:replicas}
+\clearpage
+
+\section{Сохранность данных}
+
+Чтобы проверить PersistentVolumeClaim, под базы удалён командой
+\texttt{kubectl delete pod -l app=fedchenko-postgres}. Deployment создал новый под,
+тот подключил тот же том, и ранее сохранённая заметка осталась на месте
+(рисунок~\ref{fig:pvc}). Значит, данные не привязаны к жизненному циклу пода.
+
+\reportscreenshot{step-09-pvc.png}{Данные переживают пересоздание пода PostgreSQL}{fig:pvc}
+\clearpage
+
+\chapter{Вывод}
+
+Приложение из ЛР №4 перенесено в Kubernetes: PostgreSQL и Redis развёрнуты
+Deployment-ами с ClusterIP-сервисами, данные базы лежат на
+PersistentVolumeClaim, конфигурация разделена на ConfigMap и Secret, приложение
+работает в двух репликах за NodePort-сервисом. Проверены все эндпоинты ЛР №4,
+кэширование и сохранность данных, настроены readiness- и liveness-пробы, а также
+Ingress по адресу \texttt{fedchenko.local}.
+
+Главное отличие от Docker Compose --- отсутствие порядка запуска: зависимости
+пришлось описать явно, init-контейнером. Взамен кластер сам перезапускает
+упавшие поды, распределяет трафик между репликами и хранит состояние отдельно от
+подов.
+
+\section*{Репозиторий}
+\href{\RepositoryURL}{mlproger/maxim-k8s, ветка lab-5}
+
+\startreportappendices
+\reportappendix{ConfigMap и Secret}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/app-configmap.yaml}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/app-secret.example.yaml}
+
+\reportappendix{PostgreSQL: PVC, Deployment и Service}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/postgres-pvc.yaml}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/postgres-deployment.yaml}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/postgres-service.yaml}
+
+\reportappendix{Redis: Deployment и Service}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/redis-deployment.yaml}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/redis-service.yaml}
+
+\reportappendix{Приложение: Deployment и Service}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/app-deployment.yaml}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/app-service.yaml}
+
+\reportappendix{Ingress}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../assist-py/k8s/app-ingress.yaml}

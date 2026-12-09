@@ -1,0 +1,13 @@
+$ kubectl get pods -l app=fedchenko-app -o wide
+NAME                             READY   STATUS    RESTARTS   AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+fedchenko-app-6f474f5847-982fw   1/1     Running   0          3m25s   10.244.0.8   minikube   <none>           <none>
+fedchenko-app-6f474f5847-xrh7h   1/1     Running   0          3m25s   10.244.0.9   minikube   <none>           <none>
+
+$ kubectl exec deploy/fedchenko-app -- python -c import urllib.request,json;print('\n'.join(json.loads(urllib.request.urlopen('http://fedchenko-app/').read())['hostname'] for _ in range(6)))
+fedchenko-app-6f474f5847-xrh7h
+fedchenko-app-6f474f5847-xrh7h
+fedchenko-app-6f474f5847-982fw
+fedchenko-app-6f474f5847-982fw
+fedchenko-app-6f474f5847-982fw
+fedchenko-app-6f474f5847-xrh7h
+Defaulted container "app" out of: app, wait-for-dependencies (init)

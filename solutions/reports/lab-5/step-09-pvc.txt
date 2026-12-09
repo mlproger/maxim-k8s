@@ -1,0 +1,12 @@
+$ kubectl delete pod -l app=fedchenko-postgres
+pod "fedchenko-postgres-59d6cb47fd-7pxqx" deleted from default namespace
+
+$ kubectl get pods
+NAME                                  READY   STATUS    RESTARTS   AGE
+fedchenko-app-6f474f5847-982fw        1/1     Running   0          3m27s
+fedchenko-app-6f474f5847-xrh7h        1/1     Running   0          3m27s
+fedchenko-postgres-59d6cb47fd-rhwdm   0/1     Running   0          1s
+fedchenko-redis-7c974d4f64-77pmd      1/1     Running   0          3m
+
+$ curl -sS http://127.0.0.1:8080/notes   # заметки пережили пересоздание пода БД
+{"notes":["Заметка из Kubernetes"],"count":1}

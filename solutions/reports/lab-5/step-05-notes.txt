@@ -1,0 +1,5 @@
+$ curl -sS -X POST http://127.0.0.1:8080/notes -H Content-Type: application/json --data-binary @note.json   # сохранение заметки
+{"status":"saved","note_id":0,"total":1}
+
+$ curl -sS http://127.0.0.1:8080/notes   # чтение заметок из PostgreSQL
+{"notes":["Заметка из Kubernetes"],"count":1}
