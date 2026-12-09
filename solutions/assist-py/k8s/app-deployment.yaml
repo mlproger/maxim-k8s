@@ -41,9 +41,8 @@ spec:
               echo "dependencies are ready"
       containers:
         - name: app
-          # Образ из ЛР №4, загруженный в кластер командой
-          # minikube image load fedchenko-assistant:v5.
-          image: fedchenko-assistant:v5
+          # Образ успешной сборки GitHub Actions для ЛР №6.
+          image: ghcr.io/mlproger/maxim-k8s:sha-5b87d6f
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
