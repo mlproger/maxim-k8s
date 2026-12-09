@@ -133,3 +133,113 @@ docker compose up -d
 `step-05-infrastructure.png`. В каталоге отчёта дважды выполните
 `pdflatex -no-shell-escape -halt-on-error main.tex` и сохраните готовый
 `main.pdf` как `ЛР3_Федченко_МВ_467857.pdf`.
+
+## Kubernetes (ЛР №5)
+
+Тот же стек описан манифестами в каталоге `k8s/`. Вместо Docker Compose
+ресурсами управляет кластер: Deployment держит реплики, Service даёт стабильное
+имя, ConfigMap и Secret передают конфигурацию, PersistentVolumeClaim хранит
+данные PostgreSQL.
+
+| Файл | Ресурс | Зачем |
+| --- | --- | --- |
+| `app-configmap.yaml` | ConfigMap `fedchenko-app-config` | несекретные переменные: `APP_OWNER`, `POSTGRES_USER`, `POSTGRES_DB`, `REDIS_URL`, `CACHE_TTL` |
+| `app-secret.example.yaml` | Secret `fedchenko-app-secret` (шаблон) | `APP_SECRET` и `POSTGRES_PASSWORD` |
+| `postgres-pvc.yaml` | PVC `fedchenko-postgres-pvc` | 1Gi под данные БД |
+| `postgres-deployment.yaml` | Deployment `fedchenko-postgres` | PostgreSQL 15 на этом PVC |
+| `postgres-service.yaml` | Service `fedchenko-postgres` | имя `fedchenko-postgres:5432` внутри кластера |
+| `redis-deployment.yaml` | Deployment `fedchenko-redis` | Redis 7, кэш без тома |
+| `redis-service.yaml` | Service `fedchenko-redis` | имя `fedchenko-redis:6379` |
+| `app-deployment.yaml` | Deployment `fedchenko-app` | 2 реплики FastAPI, init-контейнер ждёт БД и кэш, readiness и liveness пробы |
+| `app-service.yaml` | Service `fedchenko-app` (NodePort) | доступ с хоста |
+| `app-ingress.yaml` | Ingress `fedchenko-app-ingress` | бонус: хост `fedchenko.local` |
+
+### Порядок применения
+
+Commands run from `solutions/assist-py`. Порядок важен: Secret и ConfigMap
+должны существовать раньше подов, PVC раньше PostgreSQL.
+
+```bash
+minikube start --driver=docker --cpus=2 --memory=4096
+docker build -t fedchenko-assistant:v5 .
+minikube image load fedchenko-assistant:v5
+
+cp k8s/app-secret.example.yaml k8s/app-secret.yaml
+# Для настоящего кластера замените POSTGRES_PASSWORD и APP_SECRET.
+
+kubectl apply -f k8s/app-secret.yaml
+kubectl apply -f k8s/app-configmap.yaml
+kubectl apply -f k8s/postgres-pvc.yaml
+kubectl apply -f k8s/postgres-deployment.yaml
+kubectl apply -f k8s/postgres-service.yaml
+kubectl apply -f k8s/redis-deployment.yaml
+kubectl apply -f k8s/redis-service.yaml
+kubectl apply -f k8s/app-deployment.yaml
+kubectl apply -f k8s/app-service.yaml
+```
+
+После первого применения каталог целиком обновляется одной командой
+`kubectl apply -f k8s/`. Настоящий `k8s/app-secret.yaml` исключён из Git, в
+репозитории лежит только шаблон `app-secret.example.yaml`.
+
+### Как проверить
+
+```bash
+kubectl get pods -o wide          # все поды Running, READY 1/1
+kubectl get pvc                  # fedchenko-postgres-pvc в статусе Bound
+kubectl get svc                  # у fedchenko-app тип NodePort
+kubectl port-forward svc/fedchenko-app 8080:80
+```
+
+Во втором терминале:
+
+```bash
+curl http://127.0.0.1:8080/                # hostname = имя пода, server_time
+curl http://127.0.0.1:8080/health          # database connected, redis true
+curl http://127.0.0.1:8080/weather/Moscow  # source api
+curl http://127.0.0.1:8080/weather/Moscow  # source cache
+curl http://127.0.0.1:8080/cache/stats
+curl -X POST http://127.0.0.1:8080/notes \
+  -H "Content-Type: application/json" -d '{"text":"Заметка из Kubernetes"}'
+curl http://127.0.0.1:8080/notes
+kubectl describe pod <pod-name>            # Ready True, Readiness и Liveness
+```
+
+На Windows с драйвером `docker` команда `kubectl port-forward` работает без
+открытого туннеля, а `minikube service fedchenko-app` открывает туннель и держит
+терминал занятым.
+
+### Ingress
+
+```bash
+minikube addons enable ingress
+kubectl apply -f k8s/app-ingress.yaml
+kubectl get ingress
+```
+
+Доступ к `http://fedchenko.local` настраивается через `minikube tunnel` и запись
+в `hosts`; без туннеля запрос проверяется так:
+
+```bash
+kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8081:80
+curl -H "Host: fedchenko.local" http://127.0.0.1:8081/health
+```
+
+Readiness показывает, готов ли под принимать трафик: пока проба не проходит, под
+исключён из Service. Liveness сообщает, что контейнер жив, и при провале kubelet
+перезапускает контейнер. Поэтому в `app-deployment.yaml` readiness срабатывает
+раньше (5 с), а liveness позже (15 с) и реже (20 с).
+
+Скриншоты для отчёта снимаются скриптом `../reports/lab-5/capture_evidence.py`:
+
+```bash
+cd ../reports/lab-5
+kubectl port-forward svc/fedchenko-app 8080:80 &
+kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8081:80 &
+python capture_evidence.py
+```
+
+Скрипт выполняет `kubectl` и `curl`, складывает вывод в `step-*.txt` и рисует по
+нему `step-*.png`. В каталоге отчёта дважды выполните
+`pdflatex -no-shell-escape -halt-on-error main.tex` и сохраните готовый PDF как
+`ЛР5_Федченко_МВ_467857.pdf`.
