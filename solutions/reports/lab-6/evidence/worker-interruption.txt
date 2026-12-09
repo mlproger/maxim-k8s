@@ -1,0 +1,14 @@
+# Worker interruption check
+UTC 2026-12-09 13:54:47
+$ kubectl get nodes
+NAME               STATUS     ROLES           AGE     VERSION
+fedchenko-master   Ready      control-plane   9m33s   v1.37.3+k3s1
+fedchenko-worker   NotReady   <none>          8m17s   v1.37.3+k3s1
+$ kubectl get pods -o wide
+NAME                                  READY   STATUS    RESTARTS   AGE     IP           NODE               NOMINATED NODE   READINESS GATES
+fedchenko-app-85749cf8df-82xqq        1/1     Running   0          7m32s   10.42.1.4    fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-86qhp        1/1     Running   0          7m32s   10.42.1.3    fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-fg7dl        1/1     Running   0          7m32s   10.42.0.11   fedchenko-master   <none>           <none>
+fedchenko-app-85749cf8df-hbqxj        1/1     Running   0          7m32s   10.42.0.10   fedchenko-master   <none>           <none>
+fedchenko-postgres-5d768fdcf5-b89b7   1/1     Running   0          7m32s   10.42.0.13   fedchenko-master   <none>           <none>
+fedchenko-redis-7c974d4f64-hlj4k      1/1     Running   0          7m32s   10.42.1.5    fedchenko-worker   <none>           <none>

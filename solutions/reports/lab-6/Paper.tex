@@ -1,0 +1,122 @@
+\chapter{Цель работы}
+
+Развернуть приложение FastAPI с PostgreSQL и Redis в кластере k3s из двух
+Linux-узлов, настроить сборку и публикацию образа через GitHub Actions,
+проверить распределение подов, обновление и откат версии приложения.
+
+\section{Персональные параметры}
+
+\begin{table}[htbp]
+\centering
+\caption{Параметры лабораторной работы}
+\begin{tabularx}{\textwidth}{@{}Xl@{}}
+\hline
+Параметр & Значение \\
+\hline
+Номер ИСУ & 467857 \\
+Персональный префикс & \texttt{fedchenko} \\
+NodePort & 30057 \\
+Учебный секретный ключ & \texttt{secret57fedchenko} \\
+База данных & \texttt{fedchenko57} \\
+Напарник (ФИО, ИСУ) & Ивановский Роман Евгеньевич, 466021 \\
+\hline
+\end{tabularx}
+\end{table}
+
+\chapter{Ход работы}
+
+\section{Схема стенда и кластер}
+
+Стенд состоял из двух Ubuntu 24.04.5 ARM виртуальных машин Multipass на
+\emph{одном физическом Mac} напарника. ВМ \texttt{ci-master} работала как
+k3s server с именем узла \texttt{fedchenko-master} и адресом
+\texttt{192.168.252.3}; ВМ \texttt{iac-lab1} --- как k3s agent с именем
+\texttt{fedchenko-worker} и адресом \texttt{192.168.252.2}. Узлы были в одной
+виртуальной сети; связь между двумя физическими Mac в этой работе не
+проверялась. Версия k3s --- \texttt{v1.37.3+k3s1}.
+
+Оба узла получили статус \texttt{Ready}. Master помечен \texttt{role=db},
+worker --- \texttt{role=app}. PostgreSQL с томом класса \texttt{local-path}
+закреплён за master. Это необходимо потому, что локальный том физически
+хранится на конкретном узле и не может быть автоматически перенесён на другой.
+
+\reportscreenshot{evidence/cluster.png}{Визуализация вывода о двух узлах и подах}{fig:nodes}
+
+\section{CI и публикация образа}
+
+В корне репозитория создан \texttt{.github/workflows/ci.yml}. При отправке
+коммита в \texttt{lab-6} job \texttt{test} устанавливает зависимости и проверяет
+синтаксис приложения. После него job \texttt{build-and-push} собирает образы
+для \texttt{linux/amd64} и \texttt{linux/arm64} и публикует их в GHCR с тегами
+\texttt{latest} и \texttt{sha-<короткий SHA>}. Оба job завершились успешно в
+\href{https://github.com/mlproger/maxim-k8s/actions/runs/48310590855}{запуске Actions 48310590855}.
+Образ \texttt{ghcr.io/mlproger/maxim-k8s:sha-5b87d6f} доступен без авторизации.
+
+\section{Развёртывание и проверки}
+
+Deployment приложения закреплён на SHA-теге образа и содержит четыре реплики.
+\texttt{topologySpreadConstraints} распределяет их между двумя узлами:
+по фактическому выводу две реплики работали на master и две на worker.
+PostgreSQL работал на master, Redis --- на worker. Service публиковал порт
+\texttt{5487} через NodePort \texttt{30057} на обоих узлах.
+
+Запросы \texttt{GET /} через оба узла вернули имена разных подов. Десять
+последовательных запросов показали балансировку между четырьмя репликами.
+\texttt{GET /health} вернул \texttt{database: connected} и \texttt{redis: true}.
+Первый запрос \texttt{/weather/Moscow} вернул \texttt{source: api}, второй
+через другой узел --- \texttt{source: cache}. Заметка, записанная через master,
+прочиталась через worker.
+
+\reportscreenshot{evidence/application.png}{Визуализация проверенных ответов приложения}{fig:app}
+
+\section{Обновление и откат}
+
+Для видимого обновления ответ главной страницы изменён на сообщение
+\texttt{ЛР6: обновлённая версия}, поле \texttt{version} --- на \texttt{1.1}.
+Коммит \texttt{67599d0} прошёл оба job в
+\href{https://github.com/mlproger/maxim-k8s/actions/runs/48319085249}{запуске Actions 48319085249}.
+Образ \texttt{sha-67599d0} был установлен в Deployment; команда
+\texttt{kubectl rollout status} завершилась успешно. \texttt{GET /} вернул
+новое сообщение и \texttt{version: 1.1}. После \texttt{kubectl rollout undo}
+Deployment вернулся к \texttt{sha-5b87d6f}, а ответ --- к \texttt{version: 1.0}.
+В финальном выводе оба узла \texttt{Ready}, поды приложения находятся на обоих
+узлах: один на master и три на worker. После отката наблюдалось распределение
+1/3, а не исходное 2/2; отдельной перебалансировки подов не проводилось.
+
+\reportscreenshot{evidence/rolling-update.png}{Визуализация вывода обновления и отката}{fig:rollout}
+
+Для воспроизводимого развёртывания лучше использовать SHA-тег или digest:
+он однозначно задаёт содержимое образа. Тег \texttt{latest} со временем
+переназначается и не позволяет надёжно восстановить предыдущую версию.
+
+\section{Отказоустойчивость}
+
+После остановки \texttt{k3s-agent} worker перешёл в \texttt{NotReady}, а
+master остался \texttt{Ready}. В момент снимка API ещё показывал поды worker как
+\texttt{Running}; это не подтверждает их доступность, так как информация о
+состоянии подов обновляется с задержкой. После запуска агента оба узла снова
+стали \texttt{Ready}.
+
+\reportscreenshot{evidence/final-output.png}{Визуализация финального вывода до обновления}{fig:final}
+
+\chapter{Вывод}
+
+На двух Linux-ВМ проверены кластер k3s, публикация образа через CI,
+развёртывание приложения, распределение четырёх реплик, доступ через NodePort,
+общие PostgreSQL и Redis, а также реакция на остановку worker. Проверка
+rolling update и отката выполнена с успешным результатом.
+Стенд из двух ВМ на одном Mac не подтверждает связь между двумя физическими
+компьютерами.
+
+\section*{Репозиторий и CI}
+\href{\RepositoryURL}{mlproger/maxim-k8s, ветка lab-6}.\\
+\href{https://github.com/mlproger/maxim-k8s/actions/runs/48310590855}{Успешный запуск CI}.
+
+\startreportappendices
+\reportappendix{Workflow CI}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true]{../../../.github/workflows/ci.yml}
+
+\reportappendix{Фактические выводы кластера}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/cluster.txt}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/worker-interruption.txt}
+\VerbatimInput[fontsize=\scriptsize,breaklines=true,breakanywhere=true]{evidence/final-after-rollback.txt}

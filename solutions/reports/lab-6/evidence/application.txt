@@ -1,0 +1,27 @@
+# Application checks from both VMs
+UTC 2026-12-09 13:51:23
+$ GET / via master
+{"message":"👋 Привет, fedchenko!","service":"personal-assistant","version":"1.0","hostname":"fedchenko-app-85749cf8df-fg7dl","server_time":"2026-12-09T13:51:23+00:00","endpoints":["/me","/notes","/weather/{city}","/cache/stats","/secret/{key}"]}
+$ GET / via worker
+{"message":"👋 Привет, fedchenko!","service":"personal-assistant","version":"1.0","hostname":"fedchenko-app-85749cf8df-hbqxj","server_time":"2026-12-09T13:51:23+00:00","endpoints":["/me","/notes","/weather/{city}","/cache/stats","/secret/{key}"]}
+$ GET /health
+{"status":"healthy","owner":"fedchenko","hostname":"fedchenko-app-85749cf8df-hbqxj","database":"connected","redis":true,"cache_ttl":120}
+$ 10 GET / via worker
+fedchenko-app-85749cf8df-86qhp
+fedchenko-app-85749cf8df-hbqxj
+fedchenko-app-85749cf8df-hbqxj
+fedchenko-app-85749cf8df-82xqq
+fedchenko-app-85749cf8df-hbqxj
+fedchenko-app-85749cf8df-fg7dl
+fedchenko-app-85749cf8df-82xqq
+fedchenko-app-85749cf8df-86qhp
+fedchenko-app-85749cf8df-fg7dl
+fedchenko-app-85749cf8df-hbqxj
+$ GET /weather/Moscow via master
+{"city":"Москва","country":"Россия","coordinates":{"lat":55.75204,"lon":37.61781},"temperature_c":-3.0,"humidity_pct":92,"wind_km_h":5.6,"condition":"🌨 Небольшой снег","source":"api"}
+$ GET /weather/Moscow via worker
+{"city":"Москва","country":"Россия","coordinates":{"lat":55.75204,"lon":37.61781},"temperature_c":-3.0,"humidity_pct":92,"wind_km_h":5.6,"condition":"🌨 Небольшой снег","source":"cache"}
+$ POST /notes via master
+{"status":"saved","note_id":0,"total":1}
+$ GET /notes via worker
+{"notes":["ЛР6: кластер из двух узлов"],"count":1}

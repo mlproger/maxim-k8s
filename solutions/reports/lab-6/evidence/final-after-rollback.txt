@@ -1,0 +1,22 @@
+# Final cluster status after rollback
+UTC 2026-12-09 14:15:03
+$ kubectl get nodes -o wide
+NAME               STATUS   ROLES           AGE   VERSION        INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+fedchenko-master   Ready    control-plane   29m   v1.37.3+k3s1   192.168.252.3   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (arm64)   containerd://2.3.7-k3s1
+fedchenko-worker   Ready    <none>          28m   v1.37.3+k3s1   192.168.252.2   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (arm64)   containerd://2.3.7-k3s1
+$ kubectl get pods -o wide
+NAME                                  READY   STATUS    RESTARTS   AGE   IP           NODE               NOMINATED NODE   READINESS GATES
+fedchenko-app-85749cf8df-5qnrl        1/1     Running   0          61s   10.42.1.10   fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-bskdm        1/1     Running   0          73s   10.42.0.15   fedchenko-master   <none>           <none>
+fedchenko-app-85749cf8df-pv88c        1/1     Running   0          61s   10.42.1.11   fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-wv5d5        1/1     Running   0          73s   10.42.1.9    fedchenko-worker   <none>           <none>
+fedchenko-postgres-5d768fdcf5-b89b7   1/1     Running   0          27m   10.42.0.13   fedchenko-master   <none>           <none>
+fedchenko-redis-7c974d4f64-hlj4k      1/1     Running   0          27m   10.42.1.5    fedchenko-worker   <none>           <none>
+$ kubectl get svc
+NAME                 TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+fedchenko-app        NodePort    10.43.59.181    <none>        5487:30057/TCP   27m
+fedchenko-postgres   ClusterIP   10.43.56.158    <none>        5432/TCP         27m
+fedchenko-redis      ClusterIP   10.43.239.194   <none>        6379/TCP         27m
+kubernetes           ClusterIP   10.43.0.1       <none>        443/TCP          29m
+$ kubectl get deployment image
+ghcr.io/mlproger/maxim-k8s:sha-5b87d6f

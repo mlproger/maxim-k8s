@@ -1,0 +1,26 @@
+# Local two-VM cluster evidence
+UTC 2026-12-09 13:51:08
+$ kubectl get nodes -o wide
+NAME               STATUS   ROLES           AGE     VERSION        INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+fedchenko-master   Ready    control-plane   5m54s   v1.37.3+k3s1   192.168.252.3   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (arm64)   containerd://2.3.7-k3s1
+fedchenko-worker   Ready    <none>          4m38s   v1.37.3+k3s1   192.168.252.2   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (arm64)   containerd://2.3.7-k3s1
+$ kubectl get nodes --show-labels
+NAME               STATUS   ROLES           AGE     VERSION        LABELS
+fedchenko-master   Ready    control-plane   5m54s   v1.37.3+k3s1   beta.kubernetes.io/arch=arm64,beta.kubernetes.io/instance-type=k3s,beta.kubernetes.io/os=linux,kubernetes.io/arch=arm64,kubernetes.io/hostname=fedchenko-master,kubernetes.io/os=linux,node-role.kubernetes.io/control-plane=true,node.kubernetes.io/instance-type=k3s,role=db
+fedchenko-worker   Ready    <none>          4m38s   v1.37.3+k3s1   beta.kubernetes.io/arch=arm64,beta.kubernetes.io/instance-type=k3s,beta.kubernetes.io/os=linux,kubernetes.io/arch=arm64,kubernetes.io/hostname=fedchenko-worker,kubernetes.io/os=linux,node.kubernetes.io/instance-type=k3s,role=app
+$ kubectl get pods -o wide
+NAME                                  READY   STATUS    RESTARTS   AGE     IP           NODE               NOMINATED NODE   READINESS GATES
+fedchenko-app-85749cf8df-82xqq        1/1     Running   0          3m53s   10.42.1.4    fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-86qhp        1/1     Running   0          3m53s   10.42.1.3    fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-fg7dl        1/1     Running   0          3m53s   10.42.0.11   fedchenko-master   <none>           <none>
+fedchenko-app-85749cf8df-hbqxj        1/1     Running   0          3m53s   10.42.0.10   fedchenko-master   <none>           <none>
+fedchenko-postgres-5d768fdcf5-b89b7   1/1     Running   0          3m53s   10.42.0.13   fedchenko-master   <none>           <none>
+fedchenko-redis-7c974d4f64-hlj4k      1/1     Running   0          3m53s   10.42.1.5    fedchenko-worker   <none>           <none>
+$ kubectl get svc
+NAME                 TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+fedchenko-app        NodePort    10.43.59.181    <none>        5487:30057/TCP   3m53s
+fedchenko-postgres   ClusterIP   10.43.56.158    <none>        5432/TCP         3m53s
+fedchenko-redis      ClusterIP   10.43.239.194   <none>        6379/TCP         3m53s
+kubernetes           ClusterIP   10.43.0.1       <none>        443/TCP          5m55s
+$ kubectl get deployment fedchenko-app image
+ghcr.io/mlproger/maxim-k8s:sha-5b87d6f

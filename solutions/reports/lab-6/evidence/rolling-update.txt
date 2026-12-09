@@ -1,0 +1,45 @@
+# Rolling update and rollback
+UTC 2026-12-09 14:13:44
+$ kubectl rollout status deployment/fedchenko-app
+deployment "fedchenko-app" successfully rolled out
+$ kubectl get pods -o wide
+NAME                                  READY   STATUS    RESTARTS   AGE    IP           NODE               NOMINATED NODE   READINESS GATES
+fedchenko-app-8d5ffbc7f-22492         1/1     Running   0          84s    10.42.1.8    fedchenko-worker   <none>           <none>
+fedchenko-app-8d5ffbc7f-98wlv         1/1     Running   0          84s    10.42.0.14   fedchenko-master   <none>           <none>
+fedchenko-app-8d5ffbc7f-rbflq         1/1     Running   0          3m2s   10.42.1.6    fedchenko-worker   <none>           <none>
+fedchenko-app-8d5ffbc7f-rrm4g         1/1     Running   0          3m2s   10.42.1.7    fedchenko-worker   <none>           <none>
+fedchenko-postgres-5d768fdcf5-b89b7   1/1     Running   0          26m    10.42.0.13   fedchenko-master   <none>           <none>
+fedchenko-redis-7c974d4f64-hlj4k      1/1     Running   0          26m    10.42.1.5    fedchenko-worker   <none>           <none>
+$ kubectl get deployment image
+ghcr.io/mlproger/maxim-k8s:sha-67599d0
+$ curl / after update
+{"message":"👋 Привет, fedchenko! ЛР6: обновлённая версия.","service":"personal-assistant","version":"1.1","hostname":"fedchenko-app-8d5ffbc7f-rrm4g","server_time":"2026-12-09T14:13:11+00:00","endpoints":["/me","/notes","/weather/{city}","/cache/stats","/secret/{key}"]}
+$ kubectl rollout history
+deployment.apps/fedchenko-app 
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+
+$ kubectl rollout status after undo
+deployment "fedchenko-app" successfully rolled out
+$ kubectl get deployment image after undo
+ghcr.io/mlproger/maxim-k8s:sha-5b87d6f
+$ curl / after undo
+{"message":"👋 Привет, fedchenko!","service":"personal-assistant","version":"1.0","hostname":"fedchenko-app-85749cf8df-pv88c","server_time":"2026-12-09T14:13:56+00:00","endpoints":["/me","/notes","/weather/{city}","/cache/stats","/secret/{key}"]}
+$ kubectl get pods -o wide after undo
+NAME                                  READY   STATUS        RESTARTS   AGE     IP           NODE               NOMINATED NODE   READINESS GATES
+fedchenko-app-85749cf8df-5qnrl        1/1     Running       0          26s     10.42.1.10   fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-bskdm        1/1     Running       0          38s     10.42.0.15   fedchenko-master   <none>           <none>
+fedchenko-app-85749cf8df-pv88c        1/1     Running       0          26s     10.42.1.11   fedchenko-worker   <none>           <none>
+fedchenko-app-85749cf8df-wv5d5        1/1     Running       0          38s     10.42.1.9    fedchenko-worker   <none>           <none>
+fedchenko-app-8d5ffbc7f-22492         1/1     Terminating   0          2m9s    10.42.1.8    fedchenko-worker   <none>           <none>
+fedchenko-app-8d5ffbc7f-98wlv         1/1     Terminating   0          2m9s    10.42.0.14   fedchenko-master   <none>           <none>
+fedchenko-app-8d5ffbc7f-rrm4g         1/1     Terminating   0          3m47s   10.42.1.7    fedchenko-worker   <none>           <none>
+fedchenko-postgres-5d768fdcf5-b89b7   1/1     Running       0          27m     10.42.0.13   fedchenko-master   <none>           <none>
+fedchenko-redis-7c974d4f64-hlj4k      1/1     Running       0          27m     10.42.1.5    fedchenko-worker   <none>           <none>
+$ kubectl rollout history after undo
+deployment.apps/fedchenko-app 
+REVISION  CHANGE-CAUSE
+2         <none>
+3         <none>
+

@@ -254,6 +254,8 @@ python capture_evidence.py
 
 Схема: `fedchenko-master` (k3s server, метка `role=db`, PostgreSQL с
 `local-path` PVC) ↔ `fedchenko-worker` (k3s agent, метка `role=app`).
+Проверенный стенд: две Ubuntu 24.04 ARM ВМ Multipass на одном физическом Mac
+напарника, адреса `192.168.252.3` и `192.168.252.2` в виртуальной сети.
 Четыре реплики приложения распределяются между узлами через
 `topologySpreadConstraints`; Redis доступен обоим узлам внутри кластера.
 NodePort приложения — `30057`, внутренний порт — `5487`.
@@ -273,3 +275,11 @@ NodePort приложения — `30057`, внутренний порт — `54
 Для отката выполните `kubectl rollout undo deployment/fedchenko-app`, затем
 снова проверьте статус. Тег с SHA фиксирует точный образ; `latest` может
 указывать на разные сборки в разное время.
+
+Проверка rolling update выполнена с образом `sha-67599d0` после
+[успешного CI](https://github.com/mlproger/maxim-k8s/actions/runs/48319085249):
+`GET /` показал `version: 1.1`. После `kubectl rollout undo` образ вернулся к
+`sha-5b87d6f`, ответ — к `version: 1.0`. До обновления поды были распределены
+2/2; после отката финальный снимок показал 1/3, при этом оба узла оставались
+`Ready` и приложение работало на обоих. Фактические выводы находятся в
+`solutions/reports/lab-6/evidence/`.
